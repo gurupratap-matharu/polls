@@ -1,6 +1,10 @@
+from uuid import UUID
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
-from django.urls import reverse
+from django.urls import resolve, reverse
+
+from users.models import Profile
 
 
 class CustomUserTests(TestCase):
@@ -28,6 +32,40 @@ class CustomUserTests(TestCase):
         self.assertTrue(user.is_active)
         self.assertTrue(user.is_staff)
         self.assertTrue(user.is_superuser)
+
+
+class ProfileTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username='testuser')
+
+    def test_creating_user_creates_profile(self):
+        profile = Profile.objects.get(user=self.user)
+        self.assertEqual(self.user.profile, profile)
+        self.assertIsInstance(profile.pk, UUID)
+
+    def test_saving_user_updates_existing_profile(self):
+        profile = self.user.profile
+        profile.bio = 'I teach physics.'
+        self.user.save()
+
+        profile.refresh_from_db()
+        self.assertEqual(profile.bio, 'I teach physics.')
+
+    def test_deleting_user_deletes_profile(self):
+        profile_id = self.user.profile.pk
+        self.user.delete()
+        self.assertFalse(Profile.objects.filter(pk=profile_id).exists())
+
+    def test_string_representation_uses_bio(self):
+        profile = self.user.profile
+        profile.bio = 'I teach physics.'
+        self.assertEqual(str(profile), profile.bio)
+
+    def test_absolute_url_resolves_to_profile_detail(self):
+        profile = self.user.profile
+        match = resolve(profile.get_absolute_url())
+        self.assertEqual(match.url_name, 'profile_detail')
+        self.assertEqual(match.kwargs['pk'], profile.pk)
 
 
 class SignupTests(TestCase):
