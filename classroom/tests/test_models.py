@@ -153,6 +153,38 @@ class EnrollmentTests(TestCase):
         self.assertEqual(self.enrollment_2.student, self.user_2)
         self.assertEqual(self.enrollment_2.classroom, self.classroom_2)
 
+    def test_new_enrollment_defaults(self):
+        self.enrollment_1.refresh_from_db()
+
+        self.assertTrue(self.enrollment_1.is_active)
+        self.assertEqual(self.enrollment_1.marks, 0)
+        self.assertIsNotNone(self.enrollment_1.date_joined)
+
+    def test_enrollment_links_students_and_classrooms_in_both_directions(self):
+        Enrollment.objects.create(student=self.user_1, classroom=self.classroom_2)
+
+        self.assertCountEqual(self.classroom_2.students.all(), [self.user_1, self.user_2])
+        self.assertCountEqual(self.user_1.classes.all(), [self.classroom_1, self.classroom_2])
+        self.assertIsNone(self.classroom_1.get_enrollment(self.user_2))
+
+    def test_enrollment_details_are_specific_to_each_student_and_classroom(self):
+        self.classroom_2.students.add(
+            self.user_1, through_defaults={'marks': 85, 'is_active': False}
+        )
+
+        enrollment = self.classroom_2.get_enrollment(self.user_1)
+        self.assertEqual(enrollment.marks, 85)
+        self.assertFalse(enrollment.is_active)
+
+        for existing in (self.enrollment_1, self.enrollment_2):
+            other = existing.classroom.get_enrollment(existing.student)
+            self.assertEqual(other, existing)
+            self.assertEqual(other.marks, 0)
+            self.assertTrue(other.is_active)
+
+    def test_enrollment_label_includes_classroom_and_student(self):
+        self.assertEqual(str(self.enrollment_1), f'{self.classroom_1.name}, {self.user_1.email}')
+
     def test_enrollment_student_can_update_the_enrollment(self):
         self.assertTrue(self.enrollment_1.can_update(self.user_1))
 
@@ -161,7 +193,7 @@ class EnrollmentTests(TestCase):
         self.assertFalse(self.enrollment_2.can_update(self.user_1))
 
     def test_enrollment_student_can_delete_the_enrollment(self):
-        self.assertTrue(self.enrollment_2.can_update(self.user_2))
+        self.assertTrue(self.enrollment_2.can_delete(self.user_2))
 
     def test_enrollement_cannot_be_deleted_by_other_student(self):
         self.assertFalse(self.enrollment_1.can_delete(self.user_2))
